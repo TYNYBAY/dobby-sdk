@@ -10,6 +10,7 @@ import asyncio
 from collections.abc import AsyncIterator, Callable
 import copy
 import inspect
+import json
 import traceback
 from typing import Any, Literal, NamedTuple
 from uuid import uuid4
@@ -62,6 +63,18 @@ from .types import (
 
 OUTPUT_TOOL_NAME = "final_result"
 _DEFAULT_MAX_MODEL_CORRECTIONS = 3
+
+
+def _tool_result_text(result: Any) -> str:
+    """Render a successful tool return value for the model's conversation history."""
+    if isinstance(result, str):
+        return result
+    try:
+        if isinstance(result, BaseModel):
+            return result.model_dump_json()
+        return json.dumps(result, ensure_ascii=False)
+    except (TypeError, ValueError):
+        return str(result)
 
 
 def _resolve_max_model_corrections(max_model_corrections: int | None) -> int:
@@ -457,6 +470,7 @@ class AgentExecutor[ContextT, OutputT: BaseModel]:
         Returns:
             Tuple of (ToolResultEvent, ToolUseEndEvent) for the caller to yield
         """
+        text = str(result) if is_error else _tool_result_text(result)
         working_messages.append(AssistantMessagePart(parts=[tool_call]))
         working_messages.append(
             UserMessagePart(
@@ -464,7 +478,7 @@ class AgentExecutor[ContextT, OutputT: BaseModel]:
                     ToolResultPart(
                         tool_use_id=tool_call.id,
                         name=tool_call.name,
-                        parts=[TextPart(text=str(result))],
+                        parts=[TextPart(text=text)],
                         is_error=is_error,
                     )
                 ]

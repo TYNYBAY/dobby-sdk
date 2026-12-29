@@ -22,6 +22,20 @@ class SearchTool(Tool):
         return f"Results for: {query}"
 ```
 
+## Tool return values
+
+The executor keeps the original return value in `ToolResultEvent.result`. It converts
+successful results to text when writing the conversation history.
+
+- Strings pass through unchanged.
+- Pydantic models use `model_dump_json()`.
+- Other JSON-compatible values use `json.dumps(..., ensure_ascii=False)`, preserving Unicode.
+- Values that cannot be serialized fall back to `str(value)`.
+
+For example, a tool returning `{"ready": True, "next": None}` gives the model
+`{"ready": true, "next": null}`. The same rule applies to the final value of a streaming
+tool. Terminal tools still end the loop without another model request.
+
 ## Tool Attributes
 
 | Attribute | Type | Default | Description |
