@@ -7,6 +7,7 @@ import time
 from typing import Annotated
 from unittest.mock import AsyncMock, patch
 
+from pydantic import BaseModel
 import pytest
 
 from dobby import AgentExecutor
@@ -356,6 +357,40 @@ class TestSequentialFallback:
         results, elapsed = asyncio.run(run())
         assert len(results) == 3
         assert elapsed >= 2.5, f"Took {elapsed:.2f}s, expected >=2.5s for sequential execution"
+
+
+class _Weather(BaseModel):
+    city: str
+    temperature: int
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ({"open": True, "note": None}, '{"open": true, "note": null}'),
+        (["東京", False], '["東京", false]'),
+        (_Weather(city="Paris", temperature=21), '{"city":"Paris","temperature":21}'),
+        ("plain text", "plain text"),
+        (b"binary", "b'binary'"),
+    ],
+)
+def test_tool_result_history_and_event(value: object, expected: str) -> None:
+    """Only the model-facing history should serialize the tool's return value."""
+
+    @dataclass
+    class ResultTool(Tool):
+        name = "result"
+        description = "Return a value"
+
+        async def __call__(self) -> object:
+            return value
+
+    provider = _make_mock_provider([ToolUsePart(id="tc1", name="result", inputs={})])
+    executor = AgentExecutor(provider="openai", llm=provider, tools=[ResultTool()])
+    results, messages = asyncio.run(_collect_results_and_emitted_messages(executor))
+
+    assert results[0].result == value
+    assert _tool_result_parts(messages)[0].parts[0].text == expected
 
 
 class TestToolErrorHandling:
